@@ -1,7 +1,7 @@
 {
   "name": "today-launch",
   "version": "1.0.0",
-  "description": "Daily cafeteria menu bot for Discord",
+  "description": "Daily cafeteria menu bot for Slack",
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc",
@@ -11,7 +11,7 @@
     "test": "echo \"No tests yet\" && exit 0"
   },
   "keywords": [
-    "discord",
+    "slack",
     "bot",
     "cafeteria",
     "menu"

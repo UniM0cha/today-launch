@@ -15,13 +15,12 @@ export async function sendMenuToDiscord(webhookUrl: string, result: CrawlResult)
       // Error: Send error notification
       await sendErrorMessage(webhook, result);
     }
-
-    console.log("Message sent to Discord successfully");
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
-    console.error("Error sending to Discord:", errorMessage);
-    throw error;
+    // Success is not logged here — main()'s outcome loop reports every channel's
+    // status in one place, the same way failures are handled.
   } finally {
+    // Failures are deliberately not logged here: the SDK's message can embed the
+    // webhook URL (a secret). Rethrowing lets the caller log it through
+    // redactSecrets(), which is the single place a send error reaches the console.
     webhook.destroy();
   }
 }

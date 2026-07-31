@@ -13,8 +13,10 @@ export interface CrawlResult {
  * Configuration for the bot
  */
 export interface BotConfig {
-  webhookUrl: string;
-  slackWebhookUrl?: string; // Optional: Slack incoming webhook. When unset, only Discord is used.
+  slackWebhookUrl: string;
+  // Optional: Discord notifications are turned off. Setting DISCORD_WEBHOOK_URL
+  // re-enables them alongside Slack; leaving it unset skips Discord entirely.
+  discordWebhookUrl?: string;
   blogUrl: string;
   headless: boolean;
 }

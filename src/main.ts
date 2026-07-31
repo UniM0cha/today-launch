@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import { ko } from "date-fns/locale";
 import { crawlMenuImages } from "./crawler";
 import { sendMenuToDiscord } from "./discord";
-import { sendMenuToSlack } from "./slack";
+import { assertSlackWebhookUrl, sendMenuToSlack } from "./slack";
 import { BotConfig, CrawlResult } from "./types";
 
 // Load environment variables
@@ -13,15 +13,20 @@ dotenv.config();
  * Load and validate bot configuration from environment variables
  */
 function loadConfig(): BotConfig {
-  const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
+  const slackWebhookUrl = process.env.SLACK_WEBHOOK_URL;
 
-  if (!webhookUrl) {
-    throw new Error("DISCORD_WEBHOOK_URL is not set");
+  if (!slackWebhookUrl) {
+    throw new Error("SLACK_WEBHOOK_URL is not set");
   }
+  // Fail fast on a malformed URL. Without this the run would crawl the blog first
+  // and only surface the bad configuration minutes later, at send time.
+  assertSlackWebhookUrl(slackWebhookUrl);
 
   return {
-    webhookUrl,
-    slackWebhookUrl: process.env.SLACK_WEBHOOK_URL, // Optional: when unset, only Discord is used
+    slackWebhookUrl,
+    // Discord is off: no DISCORD_WEBHOOK_URL is supplied by the workflow, so the
+    // Discord send is skipped. Set the variable to send to Discord again as well.
+    discordWebhookUrl: process.env.DISCORD_WEBHOOK_URL,
     blogUrl: process.env.BLOG_URL || "https://blog.naver.com/sekyofood",
     headless: process.env.HEADLESS !== "false", // Default: true (headless mode)
   };
@@ -73,15 +78,15 @@ async function sendChannel(
  * One channel failing never prevents the others from being sent.
  */
 async function sendToAllChannels(config: BotConfig, result: CrawlResult): Promise<SendOutcome[]> {
-  const secrets = [config.webhookUrl, config.slackWebhookUrl];
+  const secrets = [config.slackWebhookUrl, config.discordWebhookUrl];
 
   const tasks: Array<Promise<SendOutcome>> = [
-    sendChannel("Discord", () => sendMenuToDiscord(config.webhookUrl, result), secrets),
+    sendChannel("Slack", () => sendMenuToSlack(config.slackWebhookUrl, result), secrets),
   ];
 
-  if (config.slackWebhookUrl) {
-    const slackWebhookUrl = config.slackWebhookUrl;
-    tasks.push(sendChannel("Slack", () => sendMenuToSlack(slackWebhookUrl, result), secrets));
+  if (config.discordWebhookUrl) {
+    const discordWebhookUrl = config.discordWebhookUrl;
+    tasks.push(sendChannel("Discord", () => sendMenuToDiscord(discordWebhookUrl, result), secrets));
   }
 
   // Each task swallows its own error above, so Promise.all never rejects here.
@@ -96,7 +101,7 @@ async function main() {
   const config = loadConfig();
   console.log(`Blog URL: ${config.blogUrl}`);
   console.log(`Headless mode: ${config.headless}`);
-  console.log(`Slack enabled: ${Boolean(config.slackWebhookUrl)}`);
+  console.log(`Discord enabled: ${Boolean(config.discordWebhookUrl)}`);
 
   // Step 1: Crawl the blog. crawlMenuImages never throws — it returns a result
   // with success=false on failure — but we guard defensively just in case.
@@ -111,8 +116,8 @@ async function main() {
   } catch (error) {
     crawlCrashed = true;
     const errorMessage = redactSecrets(error instanceof Error ? error.message : "Unknown error", [
-      config.webhookUrl,
       config.slackWebhookUrl,
+      config.discordWebhookUrl,
     ]);
     console.error("Unexpected crawling error:", errorMessage);
     result = {
@@ -125,7 +130,7 @@ async function main() {
 
   console.log("Crawl result:", JSON.stringify(result, null, 2));
 
-  // Step 2: Send to all configured channels (Discord + optional Slack)
+  // Step 2: Send to all configured channels (Slack + optional Discord)
   console.log("Step 2: Sending to channels...");
   const outcomes = await sendToAllChannels(config, result);
 

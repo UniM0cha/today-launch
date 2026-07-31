@@ -34,6 +34,8 @@ jobs:
 
       - name: Run bot
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          # Discord 알림은 꺼져 있습니다. 다시 켜려면 아래 줄의 주석을 해제하세요
+          # (저장소 시크릿 DISCORD_WEBHOOK_URL 이 설정되어 있어야 합니다).
+          # DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: npm start
