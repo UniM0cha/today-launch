@@ -14,4 +14,20 @@ export default tseslint.config(
       },
     },
   },
+  {
+    files: ["scripts/*.mjs"],
+    languageOptions: {
+      globals: {
+        console: "readonly",
+        fetch: "readonly",
+        process: "readonly",
+        Response: "readonly",
+      },
+      parserOptions: {
+        projectService: {
+          allowDefaultProject: ["scripts/*.mjs"],
+        },
+      },
+    },
+  },
 );

@@ -1,14 +1,24 @@
 name: Daily Menu Bot
 
 on:
-  schedule:
-    # KST 평일 07:50 (UTC 전날 22:50). 정각(:00)은 전 세계 cron이 몰려 지연·누락이
-    # 잦으므로 어중간한 분(:50)으로 피크 회피. 단, GitHub schedule은 best-effort라
-    # 약간의 지연 가능성은 남는다.
-    - cron: "50 22 * * 0-4"
-
-  # Allow manual trigger for testing
+  # samton-windows의 Windows 작업 스케줄러가 이 진입점을 평일 07:50 KST에 호출합니다.
+  # GitHub schedule은 장시간 지연된 실행이 Slack을 중복 전송해 사용하지 않습니다.
   workflow_dispatch:
+    inputs:
+      force_send:
+        description: "오늘 이미 전송했어도 다시 전송"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  actions: read
+  contents: read
+
+# 예약 작업, 수동 실행, 재시도가 겹쳐도 중복 확인과 Slack 전송을 직렬화합니다.
+concurrency:
+  group: daily-menu-slack-delivery
+  cancel-in-progress: false
 
 jobs:
   send-menu:
@@ -26,16 +36,31 @@ jobs:
           node-version: "20"
           cache: "npm"
 
+      - name: Check for an earlier successful delivery today
+        id: dedupe
+        env:
+          FORCE_SEND: ${{ inputs.force_send }}
+          GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: daily-menu.yml
+        run: node scripts/check-daily-send.mjs
+
       - name: Install dependencies
+        if: steps.dedupe.outputs.should_send == 'true'
         run: npm ci
 
       - name: Build TypeScript
+        if: steps.dedupe.outputs.should_send == 'true'
         run: npm run build
 
       - name: Run bot
+        if: steps.dedupe.outputs.should_send == 'true'
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           # Discord 알림은 꺼져 있습니다. 다시 켜려면 아래 줄의 주석을 해제하세요
           # (저장소 시크릿 DISCORD_WEBHOOK_URL 이 설정되어 있어야 합니다).
           # DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: npm start
+
+      - name: Report duplicate suppression
+        if: steps.dedupe.outputs.should_send != 'true'
+        run: echo "Today's menu was already delivered; skipping the duplicate send."

@@ -4,7 +4,7 @@
 
 ## 주요 기능
 
-- 평일 오전 7시 50분(KST) 자동 실행
+- `samton-windows`의 Windows 작업 스케줄러에서 평일 오전 7시 50분(KST) 자동 실행
 - 네이버 블로그에서 중식/석식 메뉴 크롤링
 - Slack Incoming Webhook으로 이미지 전송
 - 에러 발생 시 Slack으로 알림
@@ -53,6 +53,29 @@ SLACK_WEBHOOK_URL=https://hooks.slack.com/services/YOUR/WEBHOOK/URL
 npm run dev
 ```
 
+## 예약 실행 구조
+
+GitHub 자체 `schedule` 이벤트는 사용하지 않습니다. `samton-windows`의 Windows 작업
+스케줄러가 평일 오전 7시 50분에 GitHub Actions의 `workflow_dispatch` 진입점을 호출합니다.
+GitHub Actions는 같은 한국 날짜에 성공한 실행이 있으면 후속 실행을 건너뛰어 수동 실행과
+재시도가 Slack 메시지를 중복 전송하지 않게 합니다.
+
+Windows 예약 작업 이름은 `Today Launch Daily Menu Dispatch`입니다. GitHub CLI 인증을
+완료한 뒤 관리자 PowerShell에서 다음 명령으로 설치하거나 갱신합니다. 작업 정의는
+재부팅 후에도 유지되며, 예약 시각을 지나서 로그인해도 가능한 즉시 실행됩니다. GitHub
+CLI가 대화형 사용자의 Windows Keyring을 사용하므로 실행 전에는 해당 사용자가 로그인해
+있어야 합니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/install-windows-scheduler.ps1
+```
+
+작업을 제거하려면 다음 명령을 사용합니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/install-windows-scheduler.ps1 -Uninstall
+```
+
 ## GitHub Actions 설정
 
 1. 저장소의 **Settings** → **Secrets and variables** → **Actions**로 이동
@@ -60,7 +83,7 @@ npm run dev
    - 이름: `SLACK_WEBHOOK_URL`
    - 값: Slack Incoming Webhook URL
 
-3. 평일 오전 7시 50분(KST)에 자동으로 실행됩니다
+3. `samton-windows` 예약 작업 또는 아래 수동 실행으로 워크플로우가 시작됩니다
 
 ### 수동 실행
 
@@ -69,6 +92,9 @@ npm run dev
 1. **Actions** 탭으로 이동
 2. **Daily Menu Bot** 워크플로우 선택
 3. **Run workflow** 클릭
+
+같은 날 이미 성공한 전송이 있으면 기본적으로 중복 실행을 건너뜁니다. 의도적으로 다시
+보내야 할 때만 `force_send`를 선택합니다.
 
 ## Slack Webhook URL 얻는 방법
 

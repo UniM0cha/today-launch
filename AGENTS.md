@@ -5,7 +5,7 @@ This file is the single source of guidance for coding agents working in this rep
 
 ## Project Overview
 
-**Today Launch** is an automated bot that scrapes the daily cafeteria menu from a Naver blog (세교푸드) and posts it to Slack every weekday morning at 07:50 KST. The bot uses Puppeteer for web scraping and a Slack Incoming Webhook for messaging.
+**Today Launch** is an automated bot that scrapes the daily cafeteria menu from a Naver blog (세교푸드) and posts it to Slack every weekday morning at 07:50 KST. `samton-windows` starts the GitHub Actions workflow through Windows Task Scheduler; the bot uses Puppeteer for web scraping and a Slack Incoming Webhook for messaging.
 
 Discord notifications are **turned off**: `src/discord.ts` and the `discord.js` dependency are intentionally kept, but the Discord send only runs when `DISCORD_WEBHOOK_URL` is present, and neither the workflow nor `.env.example` supplies it. Setting that variable re-enables Discord alongside Slack — do not delete the Discord code as "unused".
 
@@ -202,19 +202,26 @@ The crawler expects at least 1 image from each post:
 
 Workflow file: `.github/workflows/daily-menu.yml`
 
-- **Schedule**: Runs at 22:50 UTC (07:50 KST next day) on weekdays (Mon-Fri). The off-the-hour
-  minute avoids the on-the-hour cron peak, which delays or drops GitHub-scheduled runs
-- **Manual trigger**: Available via `workflow_dispatch`
+- **Schedule authority**: Windows Task Scheduler on `samton-windows` runs `Today Launch Daily Menu Dispatch` at 07:50 KST on weekdays and calls `workflow_dispatch`
+- **GitHub schedule**: intentionally absent because delayed scheduled events caused duplicate Slack deliveries
+- **Manual trigger**: Available via `workflow_dispatch`; successful runs in the same KST date are suppressed unless `force_send` is selected
+- **Concurrency**: all delivery attempts share `daily-menu-slack-delivery` so duplicate checks and sends are serialized
 - **Required secret**: `SLACK_WEBHOOK_URL` must be set in repository secrets
 - **Discord**: off — the `DISCORD_WEBHOOK_URL` env line is commented out in the workflow.
   Uncomment it (and keep the repository secret) to send to Discord again as well
 - **Build process**: Compiles TypeScript → Runs `npm start` with compiled code
 
+Windows scheduler installer: `scripts/install-windows-scheduler.ps1`. It registers the task under
+the current interactive Windows account with a persistent task definition, wake/catch-up behavior,
+bounded retries, and no stored account password. The user must be logged in so GitHub CLI can use
+that account's Windows Keyring. Installation is not accepted until a RunNow check creates a GitHub
+workflow run from the actual scheduled-task context.
+
 ## Potential Improvement Areas
 
 If you're asked to enhance this bot, consider these common needs:
 
-1. **Testing**: No tests exist yet. Consider adding integration tests for the crawler with mocked Puppeteer responses.
+1. **Testing**: Duplicate-delivery guard tests exist, but crawler integration tests with mocked Puppeteer responses are still needed.
 2. **Retry logic**: Add exponential backoff for transient network failures.
 3. **Caching**: Consider caching results to avoid duplicate posts if the bot runs multiple times per day.
 4. **Selector brittleness**: Naver blog DOM structure may change. Consider adding:
