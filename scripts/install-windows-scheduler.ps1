@@ -32,7 +32,7 @@ $triggerParams = @{
   Weekly = $true
   WeeksInterval = 1
   DaysOfWeek = @("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
-  At = "07:50"
+  At = "08:30"
 }
 $trigger = New-ScheduledTaskTrigger @triggerParams
 
@@ -57,7 +57,7 @@ $principalParams = @{
 }
 $principal = New-ScheduledTaskPrincipal @principalParams
 
-if (-not $PSCmdlet.ShouldProcess($TaskName, "Register weekday 07:50 KST scheduled task")) {
+if (-not $PSCmdlet.ShouldProcess($TaskName, "Register weekday 08:30 KST scheduled task")) {
   return
 }
 
@@ -67,7 +67,7 @@ $registerParams = @{
   Trigger = $trigger
   Settings = $settings
   Principal = $principal
-  Description = "Triggers the Today Launch GitHub Actions workflow on weekdays at 07:50 KST."
+  Description = "Triggers the Today Launch GitHub Actions workflow on weekdays at 08:30 KST."
   Force = $true
 }
 Register-ScheduledTask @registerParams | Out-Null

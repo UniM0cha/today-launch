@@ -1,7 +1,7 @@
 name: Daily Menu Bot
 
 on:
-  # samton-windows의 Windows 작업 스케줄러가 이 진입점을 평일 07:50 KST에 호출합니다.
+  # samton-windows의 Windows 작업 스케줄러가 이 진입점을 평일 08:30 KST에 호출합니다.
   # GitHub schedule은 장시간 지연된 실행이 Slack을 중복 전송해 사용하지 않습니다.
   workflow_dispatch:
     inputs:

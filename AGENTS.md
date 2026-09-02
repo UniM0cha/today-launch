@@ -5,7 +5,7 @@ This file is the single source of guidance for coding agents working in this rep
 
 ## Project Overview
 
-**Today Launch** is an automated bot that scrapes the daily cafeteria menu from a Naver blog (세교푸드) and posts it to Slack every weekday morning at 07:50 KST. `samton-windows` starts the GitHub Actions workflow through Windows Task Scheduler; the bot uses Puppeteer for web scraping and a Slack Incoming Webhook for messaging.
+**Today Launch** is an automated bot that scrapes the daily cafeteria menu from a Naver blog (세교푸드) and posts it to Slack every weekday morning at 08:30 KST. `samton-windows` starts the GitHub Actions workflow through Windows Task Scheduler; the bot uses Puppeteer for web scraping and a Slack Incoming Webhook for messaging.
 
 Discord notifications are **turned off**: `src/discord.ts` and the `discord.js` dependency are intentionally kept, but the Discord send only runs when `DISCORD_WEBHOOK_URL` is present, and neither the workflow nor `.env.example` supplies it. Setting that variable re-enables Discord alongside Slack — do not delete the Discord code as "unused".
 
@@ -202,7 +202,7 @@ The crawler expects at least 1 image from each post:
 
 Workflow file: `.github/workflows/daily-menu.yml`
 
-- **Schedule authority**: Windows Task Scheduler on `samton-windows` runs `Today Launch Daily Menu Dispatch` at 07:50 KST on weekdays and calls `workflow_dispatch`
+- **Schedule authority**: Windows Task Scheduler on `samton-windows` runs `Today Launch Daily Menu Dispatch` at 08:30 KST on weekdays and calls `workflow_dispatch`
 - **GitHub schedule**: intentionally absent because delayed scheduled events caused duplicate Slack deliveries
 - **Manual trigger**: Available via `workflow_dispatch`; successful runs in the same KST date are suppressed unless `force_send` is selected
 - **Concurrency**: all delivery attempts share `daily-menu-slack-delivery` so duplicate checks and sends are serialized

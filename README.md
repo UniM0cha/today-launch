@@ -4,7 +4,7 @@
 
 ## 주요 기능
 
-- `samton-windows`의 Windows 작업 스케줄러에서 평일 오전 7시 50분(KST) 자동 실행
+- `samton-windows`의 Windows 작업 스케줄러에서 평일 오전 8시 30분(KST) 자동 실행
 - 네이버 블로그에서 중식/석식 메뉴 크롤링
 - Slack Incoming Webhook으로 이미지 전송
 - 에러 발생 시 Slack으로 알림
@@ -56,7 +56,7 @@ npm run dev
 ## 예약 실행 구조
 
 GitHub 자체 `schedule` 이벤트는 사용하지 않습니다. `samton-windows`의 Windows 작업
-스케줄러가 평일 오전 7시 50분에 GitHub Actions의 `workflow_dispatch` 진입점을 호출합니다.
+스케줄러가 평일 오전 8시 30분에 GitHub Actions의 `workflow_dispatch` 진입점을 호출합니다.
 GitHub Actions는 같은 한국 날짜에 성공한 실행이 있으면 후속 실행을 건너뛰어 수동 실행과
 재시도가 Slack 메시지를 중복 전송하지 않게 합니다.
 
