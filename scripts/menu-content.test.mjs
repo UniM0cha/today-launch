@@ -115,7 +115,7 @@ test("real browser DOM extraction is restricted to the matching post body", asyn
   });
 });
 
-test("Slack sends literal menu text without image or error blocks", async (t) => {
+test("Slack uses multiline mrkdwn and escapes menu headings and manual mentions", async (t) => {
   const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("ok"));
   await sendMenuToSlack(slackUrl, { ...result, menuText: `${expectedMenu}\n<!channel> & <@U123>` });
   const payload = JSON.parse(fetchMock.mock.calls[0].arguments[1].body);
@@ -125,11 +125,38 @@ test("Slack sends literal menu text without image or error blocks", async (t) =>
     false,
   );
   assert.deepEqual(payload.blocks[2].text, {
-    type: "plain_text",
-    text: `${expectedMenu}\n<!channel> & <@U123>`,
-    emoji: false,
+    type: "mrkdwn",
+    text: `${expectedMenu}\n<!channel> & <@U123>`
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;"),
+    verbatim: true,
   });
+  assert.match(payload.blocks[2].text.text, /&lt;중식&gt;\n백미밥\n김치어묵탕/);
+  assert.match(payload.blocks[2].text.text, /김치\n\n&lt;석식&gt;\n백미밥\n순두부찌개/);
+  assert.equal(payload.blocks[2].text.text.includes("\\n"), false);
   assert.match(payload.blocks.at(-1).text.text, /블로그에서 직접 확인하기/);
+});
+
+test("Slack escaped text stays within block limits without cutting entities", async (t) => {
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("ok"));
+  for (const menuText of [
+    "밥".repeat(2998) + "&",
+    "밥".repeat(2997) + "<",
+    "<&>🍚".repeat(2200),
+    "&lt;중식&gt;\n국&밥",
+  ]) {
+    await sendMenuToSlack(slackUrl, { ...result, menuText });
+    const payload = JSON.parse(fetchMock.mock.calls.at(-1).arguments[1].body);
+    const chunks = payload.blocks.slice(2, -1).map((block) => block.text.text);
+    assert.ok(payload.blocks.length <= 50);
+    assert.ok(chunks.every((chunk) => chunk.length <= 3000));
+    const decoded = chunks.map((chunk) =>
+      chunk.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"),
+    );
+    assert.equal(decoded.join(""), menuText);
+    assert.ok(chunks.every((chunk) => !/&(?!(?:amp|lt|gt);)/.test(chunk)));
+  }
 });
 
 test("Slack preserves image priority and the failure path", async (t) => {

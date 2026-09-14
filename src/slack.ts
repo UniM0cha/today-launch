@@ -11,6 +11,9 @@ const SLACK_WEBHOOK_HOST = "hooks.slack.com";
 // change to Slack's id or token length cannot break a working deployment.
 const SLACK_WEBHOOK_PATH = /^\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]+$/;
 const SLACK_TIMEOUT_MS = 10_000;
+// Escaping one source character can use up to five characters ("&" -> "&amp;").
+// Split the source first so no HTML entity is ever cut across Slack sections.
+const MENU_SECTION_SOURCE_LIMIT = 3000 / "&amp;".length;
 
 /**
  * A single Slack Block Kit block.
@@ -95,7 +98,7 @@ export async function sendMenuToSlack(webhookUrl: string, result: CrawlResult): 
 }
 
 /**
- * Builds a success message with an image or plain text menu.
+ * Builds a success message with an image or a menu with visible line breaks.
  */
 function buildSuccessMessage(result: CrawlResult): SlackMessage {
   return {
@@ -118,10 +121,16 @@ function buildSuccessMessage(result: CrawlResult): SlackMessage {
       ...(result.menuImageUrl
         ? [{ type: "image", image_url: result.menuImageUrl, alt_text: "오늘의 중식 & 석식 메뉴" }]
         : [
-            ...splitMenuText(result.menuText!, 3000, 12_000).map((text) => ({
+            ...splitMenuText(result.menuText!, MENU_SECTION_SOURCE_LIMIT, 12_000).map((text) => ({
               type: "section",
-              // Blog text is data: preserve angle brackets and never trigger mentions.
-              text: { type: "plain_text", text, emoji: false },
+              // The observed Slack client collapses newlines in plain_text sections.
+              // mrkdwn keeps them; escape manual mention/link syntax and disable
+              // automatic parsing while preserving literal meal headings and '&'.
+              text: {
+                type: "mrkdwn",
+                text: text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"),
+                verbatim: true,
+              },
             })),
             {
               type: "section",

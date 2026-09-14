@@ -105,9 +105,13 @@ The application follows a simple layered architecture — an entry point, a craw
      module is safe to use on its own
    - Applies a 10s `AbortSignal.timeout` — `fetch` has no default timeout, so an
      unresponsive endpoint would otherwise hang the run
-   - Success: header + description + image, or plain-text sections and a blog link for text menus
-   - Plain-text sections preserve angle brackets/ampersands without enabling Slack mentions.
-     Split sections at 3,000 characters; cap the body at 12,000 with an explicit truncation notice
+   - Success: header + description + image, or multiline `mrkdwn` sections and a blog link
+   - Text menu sections must use `mrkdwn`: `plain_text` retained newlines in API read-back but
+     collapsed them in the actual Slack client. Escape `&`, `<`, `>` and set `verbatim: true`
+     to preserve meal headings and prevent source text from becoming mentions or links.
+   - Split source sections at 600 characters before escaping, so even five-character entities
+     stay within the 3,000-character limit and are never split. Cap source text at 12,000
+     with an explicit truncation notice. Check the actual Slack UI before claiming layout works
    - Failure: header + section block with the error message and a link to the blog
    - Error messages deliberately omit the webhook URL (it is a secret)
 
