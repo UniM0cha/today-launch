@@ -1,4 +1,5 @@
 import { CrawlResult } from "./types";
+import { splitMenuText } from "./menu-text";
 
 const BLOG_URL = "https://blog.naver.com/sekyofood";
 const SLACK_WEBHOOK_HOST = "hooks.slack.com";
@@ -48,9 +49,7 @@ export function assertSlackWebhookUrl(webhookUrl: string): void {
   // Stopping at the host would still accept https://hooks.slack.com itself, which
   // only fails once the menu is POSTed — after a full crawl has already run.
   if (!SLACK_WEBHOOK_PATH.test(parsed.pathname)) {
-    throw new Error(
-      "SLACK_WEBHOOK_URL must be an Incoming Webhook URL (/services/<team>/<webhook>/<token>)",
-    );
+    throw new Error("SLACK_WEBHOOK_URL must be an Incoming Webhook URL (/services/<team>/<webhook>/<token>)");
   }
   // The two checks above pin down every part a webhook URL may have, so its
   // canonical form is fully determined — and anything left over is something the
@@ -61,14 +60,12 @@ export function assertSlackWebhookUrl(webhookUrl: string): void {
   // checks let them through. fetch rejects a URL carrying credentials outright,
   // and the rest signal a mistyped or hand-edited value.
   if (webhookUrl !== `https://${SLACK_WEBHOOK_HOST}${parsed.pathname}`) {
-    throw new Error(
-      "SLACK_WEBHOOK_URL must be the webhook URL exactly as Slack issued it, with nothing added",
-    );
+    throw new Error("SLACK_WEBHOOK_URL must be the webhook URL exactly as Slack issued it, with nothing added");
   }
 }
 
 /**
- * Sends menu images to Slack via an Incoming Webhook.
+ * Sends menu images or text to Slack via an Incoming Webhook.
  */
 export async function sendMenuToSlack(webhookUrl: string, result: CrawlResult): Promise<void> {
   // Revalidate here as well: this module must stay safe to call on its own, even
@@ -76,7 +73,9 @@ export async function sendMenuToSlack(webhookUrl: string, result: CrawlResult): 
   assertSlackWebhookUrl(webhookUrl);
 
   const message =
-    result.success && result.menuImageUrl ? buildSuccessMessage(result) : buildErrorMessage(result);
+    result.success && (result.menuImageUrl || result.menuText?.trim())
+      ? buildSuccessMessage(result)
+      : buildErrorMessage(result);
 
   // Node's global fetch has no default timeout; without this an unresponsive
   // endpoint would keep the promise pending and hang the whole run (Promise.all).
@@ -96,7 +95,7 @@ export async function sendMenuToSlack(webhookUrl: string, result: CrawlResult): 
 }
 
 /**
- * Builds success message with the consolidated menu image.
+ * Builds a success message with an image or plain text menu.
  */
 function buildSuccessMessage(result: CrawlResult): SlackMessage {
   return {
@@ -116,11 +115,19 @@ function buildSuccessMessage(result: CrawlResult): SlackMessage {
           text: "오늘의 중식 & 석식 메뉴입니다.",
         },
       },
-      {
-        type: "image",
-        image_url: result.menuImageUrl,
-        alt_text: "오늘의 중식 & 석식 메뉴",
-      },
+      ...(result.menuImageUrl
+        ? [{ type: "image", image_url: result.menuImageUrl, alt_text: "오늘의 중식 & 석식 메뉴" }]
+        : [
+            ...splitMenuText(result.menuText!, 3000, 12_000).map((text) => ({
+              type: "section",
+              // Blog text is data: preserve angle brackets and never trigger mentions.
+              text: { type: "plain_text", text, emoji: false },
+            })),
+            {
+              type: "section",
+              text: { type: "mrkdwn", text: `<${BLOG_URL}|블로그에서 직접 확인하기>` },
+            },
+          ]),
     ],
   };
 }

@@ -19,6 +19,7 @@ npm run dev          # Run in development mode with tsx (hot reload)
 npm run build        # Compile TypeScript to JavaScript
 npm start            # Run compiled JavaScript from dist/
 npm run lint         # Run ESLint on TypeScript files
+npm test             # Build, then run duplicate guard, browser DOM and channel payload tests
 ```
 
 ### Environment Setup
@@ -71,8 +72,11 @@ The application follows a simple layered architecture — an entry point, a craw
    - Navigates to Naver blog and waits for `iframe#mainFrame` to load
    - Switches context to iframe to access blog content
    - Searches for posts matching today's date pattern: `{M}월 {d}일 {dayOfWeek} 메뉴`
-   - Extracts menu image(s) from the matching post (consolidated lunch & dinner)
-   - Returns structured `CrawlResult` with success status and image URL or error message
+   - Extracts the first usable menu image from the matching post (consolidated lunch & dinner)
+   - If no usable image exists, reads only `.se-component.se-text .se-text-paragraph` within that post
+   - `src/menu-text.ts` normalizes editor spacers and requires a meal heading followed by content;
+     greetings, disclaimers and empty headings alone are not a text menu
+   - Returns `CrawlResult` with an image URL, fallback menu text, or an error message
    - Key selectors:
      - Main iframe: `iframe#mainFrame`
      - Post list container: `#postListBody`
@@ -101,7 +105,9 @@ The application follows a simple layered architecture — an entry point, a craw
      module is safe to use on its own
    - Applies a 10s `AbortSignal.timeout` — `fetch` has no default timeout, so an
      unresponsive endpoint would otherwise hang the run
-   - Success: header block + description + image block with the consolidated menu
+   - Success: header + description + image, or plain-text sections and a blog link for text menus
+   - Plain-text sections preserve angle brackets/ampersands without enabling Slack mentions.
+     Split sections at 3,000 characters; cap the body at 12,000 with an explicit truncation notice
    - Failure: header + section block with the error message and a link to the blog
    - Error messages deliberately omit the webhook URL (it is a secret)
 
@@ -111,6 +117,9 @@ The application follows a simple layered architecture — an entry point, a craw
    - Success: Sends 2 embeds (header + combined lunch/dinner menu image)
      - Header embed: Green color, shows date and description
      - Menu embed: Blue color, displays the consolidated menu image
+   - Text-only success: header + text embeds, split at 4,000 characters and capped at 5,500
+     total body characters to leave room within Discord's 6,000-character embed limit;
+     explicit truncation notice and blog links are included, mentions are disabled
    - Failure: Sends warning embed with error details and manual link to blog
      - Orange/yellow color for visibility
      - Includes error message and direct blog link
@@ -126,7 +135,7 @@ main.ts
   │     └─> Sets headless mode (default: true)
   │
   ├─> crawlMenuImages(blogUrl, headless) → CrawlResult
-  │     └─> Puppeteer: Launch → Navigate to iframe → Find post → Extract images
+  │     └─> Puppeteer: Launch → Navigate to iframe → Find post → Image or text menu
   │
   └─> sendToAllChannels(config, result) → SendOutcome[]
         ├─> sendMenuToSlack(slackWebhookUrl, result)      // always
@@ -141,7 +150,8 @@ main.ts
   - `success: boolean` - Whether crawling succeeded
   - `date: string` - Formatted date (e.g., "10월 14일")
   - `dayOfWeek: string` - Day of week in Korean (e.g., "월요일")
-  - `menuImageUrl?: string` - URL of the consolidated menu image (present on success)
+  - `menuImageUrl?: string` - URL of the consolidated menu image (image success)
+  - `menuText?: string` - Body menu text when no usable image is present (text success)
   - `error?: string` - Error message (present on failure)
 - **BotConfig**: Configuration loaded from environment
   - `slackWebhookUrl: string` - Slack Incoming Webhook URL (required)
@@ -186,13 +196,15 @@ main.ts
 - **Exit codes**: Process exits with code 1 on failure, 0 on success (for CI/CD monitoring)
 - **Double error handling**: If sending the error notification also fails, logs to console
 
-### Menu Image Handling
+### Menu Image and Text Handling
 
-The crawler expects at least 1 image from each post:
+The crawler prefers an image and falls back to body text from the same matching post:
 
 - The cafeteria now provides a **consolidated menu image** that includes both lunch (중식) and dinner (석식)
 - Extracts the first image found in the matching post
-- If fewer than 1 image is found, the bot reports an error
+- If no usable image is found, meal headings and their content are detected in body text.
+  Paragraph order, line breaks and the trailing food-supply disclaimer are preserved.
+- If neither a menu image nor a text menu is found, the bot reports an error
 - Image quality optimization:
   - Extracts original URL from `data-linkdata` attribute to avoid lazy-loading blur
   - Adds `?type=w773` parameter to get optimal image size for the message (large enough to be readable, small enough to load quickly)
@@ -221,7 +233,9 @@ workflow run from the actual scheduled-task context.
 
 If you're asked to enhance this bot, consider these common needs:
 
-1. **Testing**: Duplicate-delivery guard tests exist, but crawler integration tests with mocked Puppeteer responses are still needed.
+1. **Testing**: `npm test` covers duplicate delivery guards, real Puppeteer DOM fixtures, and mocked
+   Slack/Discord payloads. It builds first and requires Puppeteer's Chrome installation.
+   Live Naver crawling and actual channel delivery remain separate operational checks.
 2. **Retry logic**: Add exponential backoff for transient network failures.
 3. **Caching**: Consider caching results to avoid duplicate posts if the bot runs multiple times per day.
 4. **Selector brittleness**: Naver blog DOM structure may change. Consider adding:

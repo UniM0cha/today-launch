@@ -2,9 +2,10 @@ import puppeteer, { Browser } from "puppeteer";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
 import { CrawlResult } from "./types";
+import { extractMenuText } from "./menu-text";
 
 /**
- * Crawls the Naver blog and extracts menu images
+ * Crawls the Naver blog for a menu image or, when absent, the text menu.
  */
 export async function crawlMenuImages(blogUrl: string, headless: boolean = true): Promise<CrawlResult> {
   let browser: Browser | null = null;
@@ -59,10 +60,9 @@ export async function crawlMenuImages(blogUrl: string, headless: boolean = true)
 
     console.log(`Looking for post with title: ${expectedTitle}`);
 
-    // Find today's post and extract images directly from the iframe
-    const images = await findTodaysPostAndExtractImages(frame, month, day, dayOfWeek);
+    const menu = await findTodaysPostAndExtractMenu(frame, month, day, dayOfWeek);
 
-    if (!images) {
+    if (!menu) {
       return {
         success: false,
         date: `${month}월 ${day}일`,
@@ -71,12 +71,12 @@ export async function crawlMenuImages(blogUrl: string, headless: boolean = true)
       };
     }
 
-    if (images.length < 1) {
+    if (!menu.menuImageUrl && !menu.menuText) {
       return {
         success: false,
         date: `${month}월 ${day}일`,
         dayOfWeek,
-        error: `Expected at least 1 menu image, found ${images.length}`,
+        error: "Today's post contains neither a menu image nor a text menu",
       };
     }
 
@@ -84,7 +84,7 @@ export async function crawlMenuImages(blogUrl: string, headless: boolean = true)
       success: true,
       date: `${month}월 ${day}일`,
       dayOfWeek,
-      menuImageUrl: images[0],
+      ...menu,
     };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : "Unknown error";
@@ -104,14 +104,14 @@ export async function crawlMenuImages(blogUrl: string, headless: boolean = true)
 }
 
 /**
- * Finds today's post and extracts images directly from the iframe
+ * Finds today's post. Images retain priority over the text fallback.
  */
-async function findTodaysPostAndExtractImages(
+export async function findTodaysPostAndExtractMenu(
   frame: import("puppeteer").Frame,
   month: string,
   day: string,
   dayOfWeek: string,
-): Promise<string[] | null> {
+): Promise<Pick<CrawlResult, "menuImageUrl" | "menuText"> | null> {
   try {
     // Get all post elements
     const posts = await frame.$$(".post._post_wrap");
@@ -129,7 +129,7 @@ async function findTodaysPostAndExtractImages(
 
         // Check if this is today's menu post
         if (title.includes(`${month}월 ${day}일`) && title.includes(dayOfWeek)) {
-          console.log("Found matching post! Extracting images...");
+          console.log("Found matching post! Extracting menu...");
 
           // Extract images from this post
           const imageElements = await post.$$(".se-image-resource");
@@ -173,7 +173,15 @@ async function findTodaysPostAndExtractImages(
           }
 
           console.log(`Extracted ${imageUrls.length} images from today's post`);
-          return imageUrls;
+          if (imageUrls.length > 0) return { menuImageUrl: imageUrls[0] };
+
+          // Read only body text paragraphs in this post, preserving <br> breaks.
+          const paragraphs = await post.$$eval(".se-component.se-text .se-text-paragraph", (elements) =>
+            elements.map((element) => (element as HTMLElement).innerText),
+          );
+          const menuText = extractMenuText(paragraphs);
+          console.log(menuText ? "Extracted text menu from today's post" : "No text menu found in today's post");
+          return menuText ? { menuText } : {};
         }
       } catch (postError) {
         console.error("Error processing post:", postError);

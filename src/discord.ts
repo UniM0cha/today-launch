@@ -1,14 +1,15 @@
 import { WebhookClient, EmbedBuilder } from "discord.js";
 import { CrawlResult, DiscordMessage } from "./types";
+import { splitMenuText } from "./menu-text";
 
 /**
- * Sends menu images to Discord
+ * Sends menu images or text to Discord
  */
 export async function sendMenuToDiscord(webhookUrl: string, result: CrawlResult): Promise<void> {
   const webhook = new WebhookClient({ url: webhookUrl });
 
   try {
-    if (result.success && result.menuImageUrl) {
+    if (result.success && (result.menuImageUrl || result.menuText?.trim())) {
       // Success: Send menu images
       await sendSuccessMessage(webhook, result);
     } else {
@@ -26,7 +27,7 @@ export async function sendMenuToDiscord(webhookUrl: string, result: CrawlResult)
 }
 
 /**
- * Builds success message with menu images
+ * Builds success message with a menu image or text
  */
 function buildSuccessMessage(result: CrawlResult): DiscordMessage {
   const headerEmbed = new EmbedBuilder()
@@ -36,15 +37,19 @@ function buildSuccessMessage(result: CrawlResult): DiscordMessage {
     .setTimestamp()
     .setFooter({ text: "세교푸드 메뉴 봇" });
 
-  // Menu image embed (with query parameters for proper size)
-  const menuEmbed = new EmbedBuilder()
-    .setColor(0x0099ff)
-    .setTitle("🍱 중식 & 🍽️ 석식")
-    .setImage(result.menuImageUrl!);
+  // Leave room for titles/footer under Discord's 6,000-character embed total.
+  const menuEmbeds = result.menuImageUrl
+    ? [new EmbedBuilder().setColor(0x0099ff).setTitle("🍱 중식 & 🍽️ 석식").setImage(result.menuImageUrl)]
+    : splitMenuText(result.menuText!, 4000, 5500).map((text) =>
+        new EmbedBuilder().setColor(0x0099ff).setDescription(text).setTitle("🍱 중식 & 🍽️ 석식"),
+      );
+  // Discord hides subsequent embeds with the same URL, so link the header only.
+  if (!result.menuImageUrl) headerEmbed.setURL("https://blog.naver.com/sekyofood");
 
   return {
     content: "",
-    embeds: [headerEmbed, menuEmbed],
+    embeds: [headerEmbed, ...menuEmbeds],
+    allowedMentions: { parse: [] },
   };
 }
 

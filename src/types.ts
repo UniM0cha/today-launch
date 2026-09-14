@@ -6,6 +6,7 @@ export interface CrawlResult {
   date: string; // "10월 14일"
   dayOfWeek: string; // "월요일"
   menuImageUrl?: string;
+  menuText?: string; // Text-only menu when no usable image is present
   error?: string;
 }
 
@@ -29,6 +30,7 @@ import { EmbedBuilder } from "discord.js";
  */
 export interface DiscordMessage {
   content?: string;
+  allowedMentions?: { parse: [] };
   embeds?: EmbedBuilder[];
   files?: Array<{
     attachment: Buffer;
