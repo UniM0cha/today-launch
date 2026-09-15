@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       force_send:
-        description: "오늘 이미 전송했어도 다시 전송"
+        description: "오늘 전송 기록과 오후 2시 제한을 무시하고 강제 전송"
         required: false
         default: false
         type: boolean
@@ -36,7 +36,7 @@ jobs:
           node-version: "20"
           cache: "npm"
 
-      - name: Check for an earlier successful delivery today
+      - name: Check delivery cutoff and earlier successful delivery today
         id: dedupe
         env:
           FORCE_SEND: ${{ inputs.force_send }}
@@ -55,12 +55,14 @@ jobs:
       - name: Run bot
         if: steps.dedupe.outputs.should_send == 'true'
         env:
+          FORCE_SEND: ${{ inputs.force_send }}
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           # Discord 알림은 꺼져 있습니다. 다시 켜려면 아래 줄의 주석을 해제하세요
           # (저장소 시크릿 DISCORD_WEBHOOK_URL 이 설정되어 있어야 합니다).
           # DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: npm start
 
-      - name: Report duplicate suppression
-        if: steps.dedupe.outputs.should_send != 'true'
-        run: echo "Today's menu was already delivered; skipping the duplicate send."
+      - name: Report skipped delivery
+        if: steps.dedupe.outputs.should_send == 'false'
+        run: |
+          echo "Menu delivery skipped: already delivered today or at/after 14:00 KST. See the check step for the reason."

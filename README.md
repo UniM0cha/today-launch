@@ -69,11 +69,14 @@ npm run dev
 GitHub 자체 `schedule` 이벤트는 사용하지 않습니다. `samton-windows`의 Windows 작업
 스케줄러가 평일 오전 8시 30분에 GitHub Actions의 `workflow_dispatch` 진입점을 호출합니다.
 GitHub Actions는 같은 한국 날짜에 성공한 실행이 있으면 후속 실행을 건너뛰어 수동 실행과
-재시도가 Slack 메시지를 중복 전송하지 않게 합니다.
+재시도가 Slack 메시지를 중복 전송하지 않게 합니다. 한국 시간 오후 2시(14:00)부터는
+오늘 전송 기록이 없어도 전송을 건너뜁니다. 작업 준비나 메뉴 수집 중에 2시를 넘기는 경우도
+메시지 전송 직전에 다시 확인하여 건너뜁니다.
 
 Windows 예약 작업 이름은 `Today Launch Daily Menu Dispatch`입니다. GitHub CLI 인증을
 완료한 뒤 관리자 PowerShell에서 다음 명령으로 설치하거나 갱신합니다. 작업 정의는
-재부팅 후에도 유지되며, 예약 시각을 지나서 로그인해도 가능한 즉시 실행됩니다. GitHub
+재부팅 후에도 유지되며, 예약 시각을 지나서 로그인해도 가능한 즉시 실행을 요청합니다.
+오후 2시 이후에 로그인하면 GitHub 작업은 실행되지만 메뉴는 전송하지 않습니다. GitHub
 CLI가 대화형 사용자의 Windows Keyring을 사용하므로 실행 전에는 해당 사용자가 로그인해
 있어야 합니다.
 
@@ -104,8 +107,9 @@ powershell -ExecutionPolicy Bypass -File scripts/install-windows-scheduler.ps1 -
 2. **Daily Menu Bot** 워크플로우 선택
 3. **Run workflow** 클릭
 
-같은 날 이미 성공한 전송이 있으면 기본적으로 중복 실행을 건너뜁니다. 의도적으로 다시
-보내야 할 때만 `force_send`를 선택합니다.
+같은 날 이미 성공한 전송이 있거나 한국 시간 오후 2시 이후이면 기본적으로 전송을
+건너뜁니다. 전송 기록과 시간 제한을 무시하고 의도적으로 보내야 할 때만 `force_send`를
+선택합니다. 로컬 실행에서도 같은 시간 제한을 적용하며 `FORCE_SEND=true`로 우회할 수 있습니다.
 
 ## Slack Webhook URL 얻는 방법
 

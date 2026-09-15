@@ -1,5 +1,6 @@
 import { appendFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { isDeliveryWindowClosed } from "./delivery-window.cjs";
 
 const TIME_ZONE = "Asia/Seoul";
 
@@ -44,6 +45,10 @@ export async function decideDailySend({
 
   if (forceSend) {
     return { shouldSend: true, dateKey, matchedRun: undefined };
+  }
+
+  if (isDeliveryWindowClosed(now)) {
+    return { shouldSend: false, dateKey, matchedRun: undefined, reason: "cutoff" };
   }
 
   if (!token || !repository || !workflowFile || !currentRunId) {
@@ -91,7 +96,9 @@ async function main() {
     forceSend: process.env.FORCE_SEND === "true",
   });
 
-  if (decision.matchedRun) {
+  if (decision.reason === "cutoff") {
+    console.log(`Delivery window closed for ${decision.dateKey}: at or after 14:00 KST; skipping send.`);
+  } else if (decision.matchedRun) {
     console.log(`A successful delivery run already exists for ${decision.dateKey}: ${decision.matchedRun.id}`);
   } else if (process.env.FORCE_SEND === "true") {
     console.log(`Forced delivery requested for ${decision.dateKey}`);

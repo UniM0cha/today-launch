@@ -80,8 +80,53 @@ test("decideDailySend fails closed when run history cannot be read", async () =>
       repository: "owner/repository",
       workflowFile: "daily-menu.yml",
       currentRunId: "20",
+      now: new Date("2026-08-31T00:00:00Z"),
       fetchImpl: async () => new Response("unavailable", { status: 503 }),
     }),
     /HTTP 503/,
   );
+});
+
+for (const timestamp of ["2026-09-15T05:00:00Z", "2026-09-15T14:59:59Z"]) {
+  test(`cutoff skips without reading history at ${timestamp}`, async () => {
+    const decision = await decideDailySend({
+      now: new Date(timestamp),
+      fetchImpl: async () => {
+        throw new Error("fetch should not be called");
+      },
+    });
+    assert.equal(decision.shouldSend, false);
+    assert.equal(decision.reason, "cutoff");
+    assert.equal(decision.dateKey, "2026-09-15");
+  });
+}
+
+for (const timestamp of ["2026-09-15T04:59:59.999Z", "2026-09-15T15:00:00Z"]) {
+  test(`an unsent date is allowed before cutoff at ${timestamp}`, async () => {
+    let reads = 0;
+    const decision = await decideDailySend({
+      token: "fixture-token",
+      repository: "owner/repository",
+      workflowFile: "daily-menu.yml",
+      currentRunId: "20",
+      now: new Date(timestamp),
+      fetchImpl: async () => {
+        reads++;
+        return new Response(JSON.stringify({ workflow_runs: [] }), { status: 200 });
+      },
+    });
+    assert.equal(decision.shouldSend, true);
+    assert.equal(reads, 1);
+  });
+}
+
+test("explicit forceSend bypasses the afternoon cutoff", async () => {
+  const decision = await decideDailySend({
+    forceSend: true,
+    now: new Date("2026-09-15T05:00:00Z"),
+    fetchImpl: async () => {
+      throw new Error("fetch should not be called");
+    },
+  });
+  assert.equal(decision.shouldSend, true);
 });

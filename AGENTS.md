@@ -221,6 +221,7 @@ Workflow file: `.github/workflows/daily-menu.yml`
 - **Schedule authority**: Windows Task Scheduler on `samton-windows` runs `Today Launch Daily Menu Dispatch` at 08:30 KST on weekdays and calls `workflow_dispatch`
 - **GitHub schedule**: intentionally absent because delayed scheduled events caused duplicate Slack deliveries
 - **Manual trigger**: Available via `workflow_dispatch`; successful runs in the same KST date are suppressed unless `force_send` is selected
+- **Delivery cutoff**: At or after 14:00 KST, skip delivery even without a prior success. The workflow checks before dependency installation, and the bot rechecks before crawling and immediately before channel delivery. The shared policy is `scripts/delivery-window.cjs`; explicit `force_send` / `FORCE_SEND=true` bypasses both cutoff and workflow duplicate protection. Windows still dispatches catch-up runs against `main`, so this policy requires no scheduler reinstall.
 - **Concurrency**: all delivery attempts share `daily-menu-slack-delivery` so duplicate checks and sends are serialized
 - **Required secret**: `SLACK_WEBHOOK_URL` must be set in repository secrets
 - **Discord**: off — the `DISCORD_WEBHOOK_URL` env line is commented out in the workflow.

@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { isDeliveryWindowClosed } from "../scripts/delivery-window.cjs";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
 import { crawlMenuImages } from "./crawler";
@@ -97,6 +98,12 @@ async function main() {
   console.log("=== Daily Menu Bot Started ===");
   console.log(`Time: ${new Date().toISOString()}`);
 
+  const forceSend = process.env.FORCE_SEND === "true";
+  if (isDeliveryWindowClosed(new Date(), forceSend)) {
+    console.log("Delivery window closed: at or after 14:00 KST; skipping crawl and send.");
+    return;
+  }
+
   // Load configuration
   const config = loadConfig();
   console.log(`Blog URL: ${config.blogUrl}`);
@@ -129,6 +136,13 @@ async function main() {
   }
 
   console.log("Crawl result:", JSON.stringify(result, null, 2));
+
+  // Setup or crawling may have crossed the cutoff since the workflow check.
+  if (isDeliveryWindowClosed(new Date(), forceSend)) {
+    console.log("Delivery window closed: at or after 14:00 KST; skipping channel delivery.");
+    if (crawlCrashed) process.exitCode = 1;
+    return;
+  }
 
   // Step 2: Send to all configured channels (Slack + optional Discord)
   console.log("Step 2: Sending to channels...");
