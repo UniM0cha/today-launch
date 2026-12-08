@@ -182,14 +182,10 @@ test("Slack escaped text stays within block limits without cutting entities", as
 
 test("Slack preserves image priority and the failure path", async (t) => {
   const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("ok"));
-  const photos = ["https://example.com/lunch.jpg", "https://example.com/dinner.jpg"];
-  await sendMenuToSlack(slackUrl, { ...result, menuImageUrls: photos });
-  const imagePayload = JSON.parse(fetchMock.mock.calls[0].arguments[1].body);
-  assert.equal(imagePayload.blocks.length, 4);
-  assert.deepEqual(
-    imagePayload.blocks.slice(2).map((block) => block.image_url),
-    photos,
-  );
+  await sendMenuToSlack(slackUrl, { ...result, menuImageUrls: ["https://example.com/menu.jpg"] });
+  const singlePayload = JSON.parse(fetchMock.mock.calls[0].arguments[1].body);
+  assert.equal(singlePayload.blocks.length, 3);
+  assert.equal(singlePayload.blocks[2].image_url, "https://example.com/menu.jpg");
   for (const errorResult of [
     { ...result, success: false, error: "missing" },
     { ...result, menuText: " " },
@@ -198,6 +194,40 @@ test("Slack preserves image priority and the failure path", async (t) => {
     const payload = JSON.parse(fetchMock.mock.calls.at(-1).arguments[1].body);
     assert.match(payload.blocks[0].text.text, /메뉴를 찾을 수 없습니다/);
   }
+});
+
+test("Slack puts lunch and dinner photos side by side, stacked as fallback", async (t) => {
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("ok"));
+  const photos = ["https://example.com/lunch.jpg", "https://example.com/dinner.jpg"];
+  await sendMenuToSlack(slackUrl, { ...result, menuImageUrls: photos });
+  const payload = JSON.parse(fetchMock.mock.calls[0].arguments[1].body);
+  assert.equal(payload.blocks.length, 3);
+  const layout = payload.blocks[2];
+  assert.equal(layout.type, "layout");
+  assert.ok(layout.label);
+  assert.equal(layout.rows.length, 1);
+  assert.deepEqual(
+    layout.rows[0].items.map((item) => item.block.image_url),
+    photos,
+  );
+  assert.deepEqual(
+    layout.fallback.map((block) => block.image_url),
+    photos,
+  );
+});
+
+test("Slack resends stacked photos when the layout block is rejected", async (t) => {
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("ok"));
+  fetchMock.mock.mockImplementationOnce(async () => new Response("invalid_blocks", { status: 400 }), 0);
+  t.mock.method(console, "warn", () => {});
+  const photos = ["https://example.com/lunch.jpg", "https://example.com/dinner.jpg"];
+  await sendMenuToSlack(slackUrl, { ...result, menuImageUrls: photos });
+  assert.equal(fetchMock.mock.callCount(), 2);
+  const retry = JSON.parse(fetchMock.mock.calls[1].arguments[1].body);
+  assert.deepEqual(
+    retry.blocks.slice(2).map((block) => block.image_url),
+    photos,
+  );
 });
 
 test("Slack bounds long text and retains all ordinary multi-block menu text", async (t) => {

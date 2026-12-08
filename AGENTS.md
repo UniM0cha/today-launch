@@ -206,7 +206,7 @@ main.ts
 The crawler prefers an image and falls back to body text from the same matching post:
 
 - Until 2026-12-04 the blog posted one **consolidated menu image** with lunch (중식) and dinner (석식); since 2026-12-07 it posts lunch and dinner as **two separate photos**
-- Extracts all images in the matching post (duplicates removed, at most `MAX_MENU_IMAGES`) and sends them all; Slack gets one image block per photo
+- Extracts all images in the matching post (duplicates removed, at most `MAX_MENU_IMAGES`) and sends them all. Slack places two or more photos two per row in a `layout` block (stacked `fallback` for older clients); layout blocks are not documented for Incoming Webhooks, so if Slack rejects the message it is resent once with stacked image blocks
 - If no usable image is found, meal headings and their content are detected in body text.
   Paragraph order, line breaks and the trailing food-supply disclaimer are preserved.
 - If neither a menu image nor a text menu is found, the bot reports an error

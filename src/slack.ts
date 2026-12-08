@@ -75,19 +75,18 @@ export async function sendMenuToSlack(webhookUrl: string, result: CrawlResult): 
   // though loadConfig() already rejects a malformed URL before any crawling runs.
   assertSlackWebhookUrl(webhookUrl);
 
-  const message =
-    result.success && (result.menuImageUrls?.length || result.menuText?.trim())
-      ? buildSuccessMessage(result)
-      : buildErrorMessage(result);
+  const isSuccess = Boolean(result.success && (result.menuImageUrls?.length || result.menuText?.trim()));
+  const message = isSuccess ? buildSuccessMessage(result, true) : buildErrorMessage(result);
 
-  // Node's global fetch has no default timeout; without this an unresponsive
-  // endpoint would keep the promise pending and hang the whole run (Promise.all).
-  const response = await fetch(webhookUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(message),
-    signal: AbortSignal.timeout(SLACK_TIMEOUT_MS),
-  });
+  let response = await postToSlack(webhookUrl, message);
+
+  // The layout block (Oct 2026) is not documented for Incoming Webhooks. If
+  // Slack rejects it, resend the same photos stacked so the menu still arrives.
+  if (!response.ok && isSuccess && (result.menuImageUrls?.length ?? 0) > 1) {
+    const body = await response.text();
+    console.warn(`Slack rejected side-by-side photos (${response.status}: ${body}); resending stacked`);
+    response = await postToSlack(webhookUrl, buildSuccessMessage(result, false));
+  }
 
   if (!response.ok) {
     const body = await response.text();
@@ -97,10 +96,36 @@ export async function sendMenuToSlack(webhookUrl: string, result: CrawlResult): 
   // place a channel's status is logged, matching how failures are reported.
 }
 
+function postToSlack(webhookUrl: string, message: SlackMessage): Promise<Response> {
+  // Node's global fetch has no default timeout; without this an unresponsive
+  // endpoint would keep the promise pending and hang the whole run (Promise.all).
+  return fetch(webhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(message),
+    signal: AbortSignal.timeout(SLACK_TIMEOUT_MS),
+  });
+}
+
 /**
- * Builds a success message with an image or a menu with visible line breaks.
+ * Image blocks for the menu photos. With sideBySide, two or more photos are
+ * placed two per row in a layout block (lunch left, dinner right); clients
+ * without layout support render the stacked fallback instead.
  */
-function buildSuccessMessage(result: CrawlResult): SlackMessage {
+function buildImageBlocks(urls: string[], sideBySide: boolean): SlackBlock[] {
+  const images = urls.map((url) => ({ type: "image", image_url: url, alt_text: "오늘의 중식 & 석식 메뉴" }));
+  if (!sideBySide || images.length < 2) return images;
+  const rows = [];
+  for (let i = 0; i < images.length; i += 2) {
+    rows.push({ items: images.slice(i, i + 2).map((block) => ({ block })) });
+  }
+  return [{ type: "layout", label: "오늘의 중식 & 석식 메뉴", rows, fallback: images }];
+}
+
+/**
+ * Builds a success message with menu photos or a menu with visible line breaks.
+ */
+function buildSuccessMessage(result: CrawlResult, sideBySide: boolean): SlackMessage {
   return {
     blocks: [
       {
@@ -119,7 +144,7 @@ function buildSuccessMessage(result: CrawlResult): SlackMessage {
         },
       },
       ...(result.menuImageUrls?.length
-        ? result.menuImageUrls.map((url) => ({ type: "image", image_url: url, alt_text: "오늘의 중식 & 석식 메뉴" }))
+        ? buildImageBlocks(result.menuImageUrls, sideBySide)
         : [
             ...splitMenuText(result.menuText!, MENU_SECTION_SOURCE_LIMIT, 12_000).map((text) => ({
               type: "section",
