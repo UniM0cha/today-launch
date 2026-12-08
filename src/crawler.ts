@@ -69,7 +69,7 @@ export async function crawlMenuImages(blogUrl: string, headless: boolean = true)
       };
     }
 
-    if (!menu.menuImageUrl && !menu.menuText) {
+    if (!menu.menuImageUrls?.length && !menu.menuText) {
       return {
         success: false,
         date: `${month}월 ${day}일`,
@@ -101,6 +101,9 @@ export async function crawlMenuImages(blogUrl: string, headless: boolean = true)
   }
 }
 
+/** Most photos one message carries; a menu post has had at most two so far. */
+export const MAX_MENU_IMAGES = 4;
+
 /**
  * Whether a post title names the given month and day.
  *
@@ -119,7 +122,7 @@ export async function findTodaysPostAndExtractMenu(
   frame: import("puppeteer").Frame,
   month: string,
   day: string,
-): Promise<Pick<CrawlResult, "menuImageUrl" | "menuText"> | null> {
+): Promise<Pick<CrawlResult, "menuImageUrls" | "menuText"> | null> {
   try {
     // Get all post elements
     const posts = await frame.$$(".post._post_wrap");
@@ -175,13 +178,15 @@ export async function findTodaysPostAndExtractMenu(
               }, imgElement);
             }
 
-            if (imageUrl && imageUrl.startsWith("http")) {
+            if (imageUrl && imageUrl.startsWith("http") && !imageUrls.includes(imageUrl)) {
               imageUrls.push(imageUrl);
             }
           }
 
           console.log(`Extracted ${imageUrls.length} images from today's post`);
-          if (imageUrls.length > 0) return { menuImageUrl: imageUrls[0] };
+          // Send every photo: lunch and dinner may be separate photos. The cap keeps
+          // Discord within its 10-embed limit next to the header embed.
+          if (imageUrls.length > 0) return { menuImageUrls: imageUrls.slice(0, MAX_MENU_IMAGES) };
 
           // Read only body text paragraphs in this post, preserving <br> breaks.
           const paragraphs = await post.$$eval(".se-component.se-text .se-text-paragraph", (elements) =>

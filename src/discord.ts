@@ -9,7 +9,7 @@ export async function sendMenuToDiscord(webhookUrl: string, result: CrawlResult)
   const webhook = new WebhookClient({ url: webhookUrl });
 
   try {
-    if (result.success && (result.menuImageUrl || result.menuText?.trim())) {
+    if (result.success && (result.menuImageUrls?.length || result.menuText?.trim())) {
       // Success: Send menu images
       await sendSuccessMessage(webhook, result);
     } else {
@@ -38,13 +38,16 @@ function buildSuccessMessage(result: CrawlResult): DiscordMessage {
     .setFooter({ text: "세교푸드 메뉴 봇" });
 
   // Leave room for titles/footer under Discord's 6,000-character embed total.
-  const menuEmbeds = result.menuImageUrl
-    ? [new EmbedBuilder().setColor(0x0099ff).setTitle("🍱 중식 & 🍽️ 석식").setImage(result.menuImageUrl)]
+  const menuEmbeds = result.menuImageUrls?.length
+    ? result.menuImageUrls.map((url, index) => {
+        const embed = new EmbedBuilder().setColor(0x0099ff).setImage(url);
+        return index === 0 ? embed.setTitle("🍱 중식 & 🍽️ 석식") : embed;
+      })
     : splitMenuText(result.menuText!, 4000, 5500).map((text) =>
         new EmbedBuilder().setColor(0x0099ff).setDescription(text).setTitle("🍱 중식 & 🍽️ 석식"),
       );
   // Discord hides subsequent embeds with the same URL, so link the header only.
-  if (!result.menuImageUrl) headerEmbed.setURL("https://blog.naver.com/sekyofood");
+  if (!result.menuImageUrls?.length) headerEmbed.setURL("https://blog.naver.com/sekyofood");
 
   return {
     content: "",

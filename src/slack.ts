@@ -76,7 +76,7 @@ export async function sendMenuToSlack(webhookUrl: string, result: CrawlResult): 
   assertSlackWebhookUrl(webhookUrl);
 
   const message =
-    result.success && (result.menuImageUrl || result.menuText?.trim())
+    result.success && (result.menuImageUrls?.length || result.menuText?.trim())
       ? buildSuccessMessage(result)
       : buildErrorMessage(result);
 
@@ -118,8 +118,8 @@ function buildSuccessMessage(result: CrawlResult): SlackMessage {
           text: "오늘의 중식 & 석식 메뉴입니다.",
         },
       },
-      ...(result.menuImageUrl
-        ? [{ type: "image", image_url: result.menuImageUrl, alt_text: "오늘의 중식 & 석식 메뉴" }]
+      ...(result.menuImageUrls?.length
+        ? result.menuImageUrls.map((url) => ({ type: "image", image_url: url, alt_text: "오늘의 중식 & 석식 메뉴" }))
         : [
             ...splitMenuText(result.menuText!, MENU_SECTION_SOURCE_LIMIT, 12_000).map((text) => ({
               type: "section",

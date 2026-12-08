@@ -72,7 +72,7 @@ The application follows a simple layered architecture — an entry point, a craw
    - Navigates to Naver blog and waits for `iframe#mainFrame` to load
    - Switches context to iframe to access blog content
    - Searches for posts whose title names today's month and day (`isTitleForDate`): `{M}월 {d}일`, spaces optional, weekday not required
-   - Extracts the first usable menu image from the matching post (consolidated lunch & dinner)
+   - Extracts every usable menu image from the matching post, in order (one combined photo, or separate lunch and dinner photos)
    - If no usable image exists, reads only `.se-component.se-text .se-text-paragraph` within that post
    - `src/menu-text.ts` normalizes editor spacers and requires a meal heading followed by content;
      greetings, disclaimers and empty headings alone are not a text menu
@@ -118,9 +118,9 @@ The application follows a simple layered architecture — an entry point, a craw
 4. **Discord Layer** (`src/discord.ts`) — kept, but off by default
    - Only invoked when `DISCORD_WEBHOOK_URL` is set; see Project Overview
    - Sends rich embeds via Discord webhook using `discord.js` WebhookClient
-   - Success: Sends 2 embeds (header + combined lunch/dinner menu image)
+   - Success: Sends the header embed plus one embed per menu image
      - Header embed: Green color, shows date and description
-     - Menu embed: Blue color, displays the consolidated menu image
+     - Menu embeds: Blue color, one per menu image; only the first carries the title
    - Text-only success: header + text embeds, split at 4,000 characters and capped at 5,500
      total body characters to leave room within Discord's 6,000-character embed limit;
      explicit truncation notice and blog links are included, mentions are disabled
@@ -154,7 +154,7 @@ main.ts
   - `success: boolean` - Whether crawling succeeded
   - `date: string` - Formatted date (e.g., "10월 14일")
   - `dayOfWeek: string` - Day of week in Korean (e.g., "월요일")
-  - `menuImageUrl?: string` - URL of the consolidated menu image (image success)
+  - `menuImageUrls?: string[]` - Menu photo URLs in post order, at most `MAX_MENU_IMAGES` (since 2026-12-07 lunch and dinner are separate photos)
   - `menuText?: string` - Body menu text when no usable image is present (text success)
   - `error?: string` - Error message (present on failure)
 - **BotConfig**: Configuration loaded from environment
@@ -205,8 +205,8 @@ main.ts
 
 The crawler prefers an image and falls back to body text from the same matching post:
 
-- The cafeteria now provides a **consolidated menu image** that includes both lunch (중식) and dinner (석식)
-- Extracts the first image found in the matching post
+- Until 2026-12-04 the blog posted one **consolidated menu image** with lunch (중식) and dinner (석식); since 2026-12-07 it posts lunch and dinner as **two separate photos**
+- Extracts all images in the matching post (duplicates removed, at most `MAX_MENU_IMAGES`) and sends them all; Slack gets one image block per photo
 - If no usable image is found, meal headings and their content are detected in body text.
   Paragraph order, line breaks and the trailing food-supply disclaimer are preserved.
 - If neither a menu image nor a text menu is found, the bot reports an error

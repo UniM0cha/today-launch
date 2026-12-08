@@ -5,7 +5,8 @@ export interface CrawlResult {
   success: boolean;
   date: string; // "10월 14일"
   dayOfWeek: string; // "월요일"
-  menuImageUrl?: string;
+  // Menu photos in post order; since 2026-12-07 the blog posts lunch and dinner as separate photos
+  menuImageUrls?: string[];
   menuText?: string; // Text-only menu when no usable image is present
   error?: string;
 }

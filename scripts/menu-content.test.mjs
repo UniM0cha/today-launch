@@ -100,13 +100,20 @@ test("real browser DOM extraction is restricted to the matching post body", asyn
   await t.test("original image retains priority over text", async () => {
     const image = `<a class="se-module-image-link" data-linkdata='{"src":"https://example.com/original.jpg"}'><img class="se-image-resource" src="https://example.com/thumb.jpg"></a>`;
     assert.deepEqual(await extract(postHtml("9월 14일 월요일 메뉴", image + bodyHtml(paragraphs))), {
-      menuImageUrl: "https://example.com/original.jpg?type=w773",
+      menuImageUrls: ["https://example.com/original.jpg?type=w773"],
     });
   });
   await t.test("invalid image metadata still falls back to img.src", async () => {
     const image = `<a class="se-module-image-link" data-linkdata='invalid'><img class="se-image-resource" src="https://example.com/menu.jpg"></a>`;
     assert.deepEqual(await extract(postHtml("9월 14일 월요일 메뉴", image)), {
-      menuImageUrl: "https://example.com/menu.jpg",
+      menuImageUrls: ["https://example.com/menu.jpg"],
+    });
+  });
+  await t.test("lunch and dinner photos are both kept in post order", async () => {
+    const photo = (name) =>
+      `<a class="se-module-image-link" data-linkdata='{"src":"https://example.com/${name}.jpg"}'><img class="se-image-resource" src="https://example.com/thumb.jpg"></a>`;
+    assert.deepEqual(await extract(postHtml("9월 14일 메뉴", photo("lunch") + photo("dinner") + photo("lunch"))), {
+      menuImageUrls: ["https://example.com/lunch.jpg?type=w773", "https://example.com/dinner.jpg?type=w773"],
     });
   });
   await t.test("unusable image permits text fallback, including br and multiple components", async () => {
@@ -175,10 +182,14 @@ test("Slack escaped text stays within block limits without cutting entities", as
 
 test("Slack preserves image priority and the failure path", async (t) => {
   const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response("ok"));
-  await sendMenuToSlack(slackUrl, { ...result, menuImageUrl: "https://example.com/menu.jpg" });
+  const photos = ["https://example.com/lunch.jpg", "https://example.com/dinner.jpg"];
+  await sendMenuToSlack(slackUrl, { ...result, menuImageUrls: photos });
   const imagePayload = JSON.parse(fetchMock.mock.calls[0].arguments[1].body);
-  assert.equal(imagePayload.blocks.length, 3);
-  assert.equal(imagePayload.blocks[2].image_url, "https://example.com/menu.jpg");
+  assert.equal(imagePayload.blocks.length, 4);
+  assert.deepEqual(
+    imagePayload.blocks.slice(2).map((block) => block.image_url),
+    photos,
+  );
   for (const errorResult of [
     { ...result, success: false, error: "missing" },
     { ...result, menuText: " " },
@@ -231,7 +242,7 @@ test("optional Discord sends text, keeps image priority and always destroys the 
   assert.equal(payload.embeds[1].toJSON().description, expectedMenu);
   assert.equal(payload.embeds[1].toJSON().image, undefined);
   assert.deepEqual(payload.allowedMentions, { parse: [] });
-  await sendMenuToDiscord(discordUrl, { ...result, menuImageUrl: "https://example.com/menu.jpg" });
+  await sendMenuToDiscord(discordUrl, { ...result, menuImageUrls: ["https://example.com/menu.jpg"] });
   assert.equal(sendMock.mock.calls[1].arguments[0].embeds[1].toJSON().image.url, "https://example.com/menu.jpg");
   await sendMenuToDiscord(discordUrl, { ...result, success: false, error: "missing" });
   assert.match(sendMock.mock.calls[2].arguments[0].embeds[0].toJSON().title, /메뉴를 찾을 수 없습니다/);
