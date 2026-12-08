@@ -71,7 +71,7 @@ The application follows a simple layered architecture — an entry point, a craw
    - Sets desktop user agent to ensure proper page rendering
    - Navigates to Naver blog and waits for `iframe#mainFrame` to load
    - Switches context to iframe to access blog content
-   - Searches for posts matching today's date pattern: `{M}월 {d}일 {dayOfWeek} 메뉴`
+   - Searches for posts whose title names today's month and day (`isTitleForDate`): `{M}월 {d}일`, spaces optional, weekday not required
    - Extracts the first usable menu image from the matching post (consolidated lunch & dinner)
    - If no usable image exists, reads only `.se-component.se-text .se-text-paragraph` within that post
    - `src/menu-text.ts` normalizes editor spacers and requires a meal heading followed by content;
@@ -172,7 +172,8 @@ main.ts
 ### Date Formatting
 
 - Uses `date-fns` with Korean locale to format dates matching the blog's post title pattern
-- Example: `10월 14일 월요일 메뉴` (October 14th Monday Menu)
+- Usual title: `10월 14일 월요일 메뉴`, but the blog sometimes writes `12월 8일 메뉴` or `12월7일 메뉴`, so only the month and day are matched
+- Do not switch to matching by publish time: about a third of menu posts are published the evening before (checked via RSS, 2026-09-28 to 2026-12-08)
 
 ### Puppeteer Configuration
 

@@ -56,11 +56,9 @@ export async function crawlMenuImages(blogUrl: string, headless: boolean = true)
     const month = format(today, "M", { locale: ko }); // "10"
     const day = format(today, "d", { locale: ko }); // "14"
     const dayOfWeek = format(today, "EEEE", { locale: ko }); // "화요일"
-    const expectedTitle = `${month}월 ${day}일 ${dayOfWeek} 메뉴`;
+    console.log(`Looking for post with date ${month}월 ${day}일 in its title`);
 
-    console.log(`Looking for post with title: ${expectedTitle}`);
-
-    const menu = await findTodaysPostAndExtractMenu(frame, month, day, dayOfWeek);
+    const menu = await findTodaysPostAndExtractMenu(frame, month, day);
 
     if (!menu) {
       return {
@@ -104,13 +102,23 @@ export async function crawlMenuImages(blogUrl: string, headless: boolean = true)
 }
 
 /**
+ * Whether a post title names the given month and day.
+ *
+ * The blog sometimes omits the weekday ("12월 8일 메뉴") or the space
+ * ("12월7일 메뉴"), so only the month and day are required. Digit boundaries
+ * keep "12월 1일" from matching "12월 18일" or "2월 1일" from matching "12월 1일".
+ */
+export function isTitleForDate(title: string, month: string, day: string): boolean {
+  return new RegExp(`(?<!\\d)${month}\\s*월\\s*${day}\\s*일`).test(title);
+}
+
+/**
  * Finds today's post. Images retain priority over the text fallback.
  */
 export async function findTodaysPostAndExtractMenu(
   frame: import("puppeteer").Frame,
   month: string,
   day: string,
-  dayOfWeek: string,
 ): Promise<Pick<CrawlResult, "menuImageUrl" | "menuText"> | null> {
   try {
     // Get all post elements
@@ -128,7 +136,7 @@ export async function findTodaysPostAndExtractMenu(
         console.log(`Checking post title: ${title.trim()}`);
 
         // Check if this is today's menu post
-        if (title.includes(`${month}월 ${day}일`) && title.includes(dayOfWeek)) {
+        if (isTitleForDate(title, month, day)) {
           console.log("Found matching post! Extracting menu...");
 
           // Extract images from this post

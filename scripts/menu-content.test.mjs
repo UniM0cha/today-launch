@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import puppeteer from "puppeteer";
 import { WebhookClient } from "discord.js";
-import { findTodaysPostAndExtractMenu } from "../dist/crawler.js";
+import { findTodaysPostAndExtractMenu, isTitleForDate } from "../dist/crawler.js";
 import { extractMenuText, splitMenuText } from "../dist/menu-text.js";
 import { sendMenuToSlack } from "../dist/slack.js";
 import { sendMenuToDiscord } from "../dist/discord.js";
@@ -63,6 +63,17 @@ test("empty bodies, greetings, disclaimers and headings alone are not menus", ()
   }
 });
 
+// Titles observed on the blog between 2026-09-28 and 2026-12-08.
+test("post titles match on month and day regardless of weekday or spacing", () => {
+  assert.ok(isTitleForDate("12월 4일 금요일 메뉴", "12", "4"));
+  assert.ok(isTitleForDate("12월 8일 메뉴", "12", "8"));
+  assert.ok(isTitleForDate("12월7일 메뉴", "12", "7"));
+  assert.ok(!isTitleForDate("12월 18일 금요일 메뉴", "12", "1"));
+  assert.ok(!isTitleForDate("12월 1일 화요일 메뉴", "2", "1"));
+  assert.ok(!isTitleForDate("12월 1일 화요일 메뉴", "12", "11"));
+  assert.ok(!isTitleForDate("11월 30일 월요일 메뉴", "12", "1"));
+});
+
 test("real browser DOM extraction is restricted to the matching post body", async (t) => {
   const browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox"] });
   t.after(() => browser.close());
@@ -76,7 +87,7 @@ test("real browser DOM extraction is restricted to the matching post body", asyn
     );
     const frame = await (await page.$("#mainFrame")).contentFrame();
     await frame.waitForSelector("#postListBody");
-    return findTodaysPostAndExtractMenu(frame, "9", "14", "월요일");
+    return findTodaysPostAndExtractMenu(frame, "9", "14");
   }
 
   await t.test("text-only post succeeds and does not copy a neighboring date", async () => {
@@ -109,6 +120,9 @@ test("real browser DOM extraction is restricted to the matching post body", asyn
   });
   await t.test("a post without a menu does not use surrounding UI text", async () => {
     assert.deepEqual(await extract(postHtml("9월 14일 월요일 메뉴", bodyHtml(["\u200B", "감사합니다^^"]))), {});
+  });
+  await t.test("a title without the weekday still matches", async () => {
+    assert.deepEqual(await extract(postHtml("9월 14일 메뉴", bodyHtml(paragraphs))), { menuText: expectedMenu });
   });
   await t.test("missing today's post remains a failure", async () => {
     assert.equal(await extract(postHtml("9월 11일 금요일 메뉴", bodyHtml(paragraphs))), null);
