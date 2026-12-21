@@ -66,6 +66,7 @@ export async function crawlMenuImages(blogUrl: string, headless: boolean = true)
         date: `${month}월 ${day}일`,
         dayOfWeek,
         error: "Today's menu post not found",
+        postNotFound: true,
       };
     }
 

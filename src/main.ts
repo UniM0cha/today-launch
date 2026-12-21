@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import { isDeliveryWindowClosed } from "../scripts/delivery-window.cjs";
+import { isDeliveryWindowClosed, isPostWaitOver } from "../scripts/delivery-window.cjs";
 import { format } from "date-fns";
 import { ko } from "date-fns/locale";
 import { crawlMenuImages } from "./crawler";
@@ -94,6 +94,35 @@ async function sendToAllChannels(config: BotConfig, result: CrawlResult): Promis
   return Promise.all(tasks);
 }
 
+/** How long to wait before looking for today's post again. */
+const POST_RECHECK_INTERVAL_MS = 5 * 60 * 1000;
+
+/**
+ * Crawls once. crawlMenuImages handles its own errors and returns success=false,
+ * but its Puppeteer cleanup path could still throw. A genuine crash is an
+ * infrastructure failure: we still notify, but must exit non-zero.
+ */
+async function crawlOnce(config: BotConfig): Promise<{ result: CrawlResult; crawlCrashed: boolean }> {
+  try {
+    return { result: await crawlMenuImages(config.blogUrl, config.headless), crawlCrashed: false };
+  } catch (error) {
+    const errorMessage = redactSecrets(error instanceof Error ? error.message : "Unknown error", [
+      config.slackWebhookUrl,
+      config.discordWebhookUrl,
+    ]);
+    console.error("Unexpected crawling error:", errorMessage);
+    return {
+      result: {
+        success: false,
+        date: format(new Date(), "M월 d일", { locale: ko }),
+        dayOfWeek: format(new Date(), "EEEE", { locale: ko }),
+        error: errorMessage,
+      },
+      crawlCrashed: true,
+    };
+  }
+}
+
 async function main() {
   console.log("=== Daily Menu Bot Started ===");
   console.log(`Time: ${new Date().toISOString()}`);
@@ -110,29 +139,15 @@ async function main() {
   console.log(`Headless mode: ${config.headless}`);
   console.log(`Discord enabled: ${Boolean(config.discordWebhookUrl)}`);
 
-  // Step 1: Crawl the blog. crawlMenuImages never throws — it returns a result
-  // with success=false on failure — but we guard defensively just in case.
+  // Step 1: Crawl the blog. The blog often publishes the day's post after the
+  // 08:30 run, so while the post is simply not there yet, wait and recheck
+  // instead of reporting a failure. Any other failure is reported right away.
   console.log("Step 1: Crawling blog...");
-  // crawlMenuImages handles its own errors and returns success=false, but its
-  // Puppeteer cleanup path could still throw. A genuine crash is an infrastructure
-  // failure: we still notify, but must exit non-zero (preserves prior behavior).
-  let result: CrawlResult;
-  let crawlCrashed = false;
-  try {
-    result = await crawlMenuImages(config.blogUrl, config.headless);
-  } catch (error) {
-    crawlCrashed = true;
-    const errorMessage = redactSecrets(error instanceof Error ? error.message : "Unknown error", [
-      config.slackWebhookUrl,
-      config.discordWebhookUrl,
-    ]);
-    console.error("Unexpected crawling error:", errorMessage);
-    result = {
-      success: false,
-      date: format(new Date(), "M월 d일", { locale: ko }),
-      dayOfWeek: format(new Date(), "EEEE", { locale: ko }),
-      error: errorMessage,
-    };
+  let { result, crawlCrashed } = await crawlOnce(config);
+  while (result.postNotFound && !crawlCrashed && !isPostWaitOver(new Date(), forceSend)) {
+    console.log(`Today's post is not published yet; rechecking in ${POST_RECHECK_INTERVAL_MS / 60000} minutes.`);
+    await new Promise((resolve) => setTimeout(resolve, POST_RECHECK_INTERVAL_MS));
+    ({ result, crawlCrashed } = await crawlOnce(config));
   }
 
   console.log("Crawl result:", JSON.stringify(result, null, 2));

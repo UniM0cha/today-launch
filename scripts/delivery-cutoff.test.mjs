@@ -8,9 +8,9 @@ const require = createRequire(import.meta.url);
 const mainSource = await readFile(new URL("../dist/main.js", import.meta.url), "utf8");
 
 // Exercise the compiled entrypoint with a moving clock and inert external adapters.
-async function runBot({ start, afterCrawl = start, forceSend = false, crawlCrash = false }) {
+async function runBot({ start, afterCrawl = start, forceSend = false, crawlCrash = false, postAppearsAtCrawl = 1 }) {
   let clock = start;
-  const calls = { crawl: 0, slack: 0, discord: 0, exit: undefined, logs: [] };
+  const calls = { crawl: 0, slack: 0, discord: 0, exit: undefined, logs: [], sent: [], waits: [] };
   const fakeProcess = {
     env: {
       SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/TTEST/BTEST/fixture",
@@ -33,13 +33,17 @@ async function runBot({ start, afterCrawl = start, forceSend = false, crawlCrash
         calls.crawl++;
         clock = afterCrawl;
         if (crawlCrash) throw new Error("fixture crash");
+        if (calls.crawl < postAppearsAtCrawl) {
+          return { success: false, date: "9월 15일", dayOfWeek: "화요일", error: "not found", postNotFound: true };
+        }
         return { success: true, date: "9월 15일", dayOfWeek: "화요일", menuText: "<중식>\n밥" };
       },
     },
     "./slack": {
       assertSlackWebhookUrl() {},
-      async sendMenuToSlack() {
+      async sendMenuToSlack(_url, result) {
         calls.slack++;
+        calls.sent.push(result);
       },
     },
     "./discord": {
@@ -53,6 +57,13 @@ async function runBot({ start, afterCrawl = start, forceSend = false, crawlCrash
     require: (id) => adapters[id] ?? require(id),
     process: fakeProcess,
     Date: ClockDate,
+    // Waiting advances the fixture clock instead of real time.
+    setTimeout: (callback, ms) => {
+      calls.waits.push(ms);
+      clock = new Date(new Date(clock).getTime() + ms).toISOString();
+      afterCrawl = clock;
+      callback();
+    },
     console: {
       log: (...args) => calls.logs.push(args.join(" ")),
       error: (...args) => calls.logs.push(args.join(" ")),
@@ -105,4 +116,34 @@ test("explicit forceSend permits the bot to send after cutoff", async () => {
   assert.equal(result.slack, 1);
   assert.equal(result.discord, 1);
   assert.equal(result.exit, 0);
+});
+
+test("post published after the first check is delivered once it appears, without a failure notice", async () => {
+  // 08:30 KST start; the post shows up on the third check.
+  const result = await runBot({ start: "2026-09-14T23:30:00Z", postAppearsAtCrawl: 3 });
+  assert.equal(result.crawl, 3);
+  assert.deepEqual(result.waits, [300000, 300000]);
+  assert.equal(result.slack, 1);
+  assert.equal(result.sent[0].success, true);
+  assert.equal(result.exit, 0);
+});
+
+test("post still missing at 11:30 KST sends one failure notice", async () => {
+  // 11:20 KST start: rechecks at 11:25 and 11:30, then gives up.
+  const result = await runBot({ start: "2026-09-15T02:20:00Z", postAppearsAtCrawl: Infinity });
+  assert.equal(result.crawl, 3);
+  assert.equal(result.slack, 1);
+  assert.equal(result.sent[0].success, false);
+});
+
+test("run started after 11:30 KST or forced does not wait for the post", async () => {
+  const late = await runBot({ start: "2026-09-15T02:30:00Z", postAppearsAtCrawl: Infinity });
+  assert.equal(late.crawl, 1);
+  assert.deepEqual(late.waits, []);
+  assert.equal(late.slack, 1);
+
+  const forced = await runBot({ start: "2026-09-14T23:30:00Z", forceSend: true, postAppearsAtCrawl: Infinity });
+  assert.equal(forced.crawl, 1);
+  assert.deepEqual(forced.waits, []);
+  assert.equal(forced.slack, 1);
 });

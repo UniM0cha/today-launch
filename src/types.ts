@@ -9,6 +9,9 @@ export interface CrawlResult {
   menuImageUrls?: string[];
   menuText?: string; // Text-only menu when no usable image is present
   error?: string;
+  // True only when the page loaded but no post is titled with today's date yet.
+  // The post may simply not be published yet, so the bot waits and rechecks.
+  postNotFound?: boolean;
 }
 
 /**

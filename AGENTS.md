@@ -173,6 +173,7 @@ main.ts
 
 - Uses `date-fns` with Korean locale to format dates matching the blog's post title pattern
 - Usual title: `10월 14일 월요일 메뉴`, but the blog sometimes writes `12월 8일 메뉴` or `12월7일 메뉴`, so only the month and day are matched
+- Do not assume the post exists at 08:30: from 2026-12-16 it was published between 09:02 and 09:50, so a single check reported "post not found" every day
 - Do not switch to matching by publish time: about a third of menu posts are published the evening before (checked via RSS, 2026-09-28 to 2026-12-08)
 
 ### Puppeteer Configuration
@@ -223,6 +224,7 @@ Workflow file: `.github/workflows/daily-menu.yml`
 - **GitHub schedule**: intentionally absent because delayed scheduled events caused duplicate Slack deliveries
 - **Manual trigger**: Available via `workflow_dispatch`; successful runs in the same KST date are suppressed unless `force_send` is selected
 - **Delivery cutoff**: At or after 14:00 KST, skip delivery even without a prior success. The workflow checks before dependency installation, and the bot rechecks before crawling and immediately before channel delivery. The shared policy is `scripts/delivery-window.cjs`; explicit `force_send` / `FORCE_SEND=true` bypasses both cutoff and workflow duplicate protection. Windows still dispatches catch-up runs against `main`, so this policy requires no scheduler reinstall.
+- **Waiting for a late post**: the blog often publishes the day's post after 08:30 (09:00-11:01 KST observed in December 2026). When the page loads but no post is titled with today's date (`CrawlResult.postNotFound`), the bot rechecks every 5 minutes until 11:30 KST (`isPostWaitOver` in `scripts/delivery-window.cjs`) and only then sends the failure notice. Other crawl failures, runs started after 11:30 and `force_send` runs do not wait. A run can therefore last about 3 hours (`timeout-minutes: 240`), and it holds the concurrency group meanwhile, so a manual run started during the wait queues behind it.
 - **Concurrency**: all delivery attempts share `daily-menu-slack-delivery` so duplicate checks and sends are serialized
 - **Required secret**: `SLACK_WEBHOOK_URL` must be set in repository secrets
 - **Discord**: off — the `DISCORD_WEBHOOK_URL` env line is commented out in the workflow.
